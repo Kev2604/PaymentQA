@@ -59,6 +59,49 @@ def seed_database() -> None:
                 FOREIGN KEY(destination_account_id) REFERENCES accounts(id),
                 UNIQUE(source_account_id, idempotency_key)
             );
+            CREATE TABLE IF NOT EXISTS cards (
+                id TEXT PRIMARY KEY,
+                user_id TEXT NOT NULL,
+                name TEXT NOT NULL,
+                masked_number TEXT NOT NULL,
+                card_type TEXT NOT NULL,
+                status TEXT NOT NULL,
+                FOREIGN KEY(user_id) REFERENCES users(id)
+            );
+            CREATE TABLE IF NOT EXISTS beneficiaries (
+                id TEXT PRIMARY KEY,
+                user_id TEXT NOT NULL,
+                name TEXT NOT NULL,
+                account_number TEXT NOT NULL,
+                bank_name TEXT NOT NULL,
+                FOREIGN KEY(user_id) REFERENCES users(id)
+            );
+            CREATE TABLE IF NOT EXISTS savings_goals (
+                id TEXT PRIMARY KEY,
+                user_id TEXT NOT NULL,
+                name TEXT NOT NULL,
+                target_cents INTEGER NOT NULL,
+                saved_cents INTEGER NOT NULL,
+                FOREIGN KEY(user_id) REFERENCES users(id)
+            );
+            CREATE TABLE IF NOT EXISTS scheduled_payments (
+                id TEXT PRIMARY KEY,
+                user_id TEXT NOT NULL,
+                name TEXT NOT NULL,
+                amount_cents INTEGER NOT NULL,
+                execute_on TEXT NOT NULL,
+                status TEXT NOT NULL,
+                FOREIGN KEY(user_id) REFERENCES users(id)
+            );
+            CREATE TABLE IF NOT EXISTS payments (
+                id TEXT PRIMARY KEY,
+                user_id TEXT NOT NULL,
+                service_name TEXT NOT NULL,
+                amount_cents INTEGER NOT NULL,
+                status TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                FOREIGN KEY(user_id) REFERENCES users(id)
+            );
             """
         )
         user = db.execute("SELECT id FROM users WHERE username = ?", ("qa.user",)).fetchone()
@@ -84,6 +127,26 @@ def seed_database() -> None:
             db.execute(
                 "INSERT INTO accounts(id, user_id, name, account_type, balance_cents, currency) VALUES (?, ?, ?, ?, ?, ?)",
                 ("QA-2001", "user-qa2", "Cuenta destinataria", "checking", 25000, "USD"),
+            )
+            db.execute(
+                "INSERT INTO cards(id,user_id,name,masked_number,card_type,status) VALUES (?, ?, ?, ?, ?, ?)",
+                ("CARD-1001", user_id, "Visa Infinite Dummy", "**** **** **** 4242", "Crédito", "Activa"),
+            )
+            db.execute(
+                "INSERT INTO cards(id,user_id,name,masked_number,card_type,status) VALUES (?, ?, ?, ?, ?, ?)",
+                ("CARD-1002", user_id, "Débito Dummy", "**** **** **** 1001", "Débito", "Activa"),
+            )
+            db.execute(
+                "INSERT INTO beneficiaries(id,user_id,name,account_number,bank_name) VALUES (?, ?, ?, ?, ?)",
+                ("BEN-1001", user_id, "Sam QA", "QA-2001", "Bancolab Dummy"),
+            )
+            db.execute(
+                "INSERT INTO savings_goals(id,user_id,name,target_cents,saved_cents) VALUES (?, ?, ?, ?, ?)",
+                ("GOAL-1001", user_id, "Fondo de emergencia", 500000, 180000),
+            )
+            db.execute(
+                "INSERT INTO scheduled_payments(id,user_id,name,amount_cents,execute_on,status) VALUES (?, ?, ?, ?, ?, ?)",
+                ("SCH-1001", user_id, "Recarga de servicio ficticio", 4500, "2026-12-31", "Programado"),
             )
 
 
@@ -208,6 +271,113 @@ class DummyBankHandler(BaseHTTPRequestHandler):
             })
             return
 
+        if path == "/api/dashboard":
+            with connect() as db:
+                account = db.execute(
+                    "SELECT id, name, balance_cents, currency FROM accounts WHERE user_id = ? AND account_type = 'checking'",
+                    (user_id,),
+                ).fetchone()
+                transaction_count = db.execute(
+                    "SELECT COUNT(*) AS count FROM transactions t JOIN accounts a ON a.id = t.source_account_id WHERE a.user_id = ?",
+                    (user_id,),
+                ).fetchone()["count"]
+            self.send_json(HTTPStatus.OK, {
+                "account": None if account is None else {
+                    "id": account["id"],
+                    "name": account["name"],
+                    "balance": account["balance_cents"] / 100,
+                    "currency": account["currency"],
+                },
+                "transaction_count": transaction_count,
+            })
+            return
+
+        if path == "/api/cards":
+            with connect() as db:
+                rows = db.execute(
+                    "SELECT id,name,masked_number,card_type,status FROM cards WHERE user_id = ?",
+                    (user_id,),
+                ).fetchall()
+            self.send_json(HTTPStatus.OK, {"cards": [dict(row) for row in rows]})
+            return
+
+        if path == "/api/beneficiaries":
+            with connect() as db:
+                rows = db.execute(
+                    "SELECT id,name,account_number,bank_name FROM beneficiaries WHERE user_id = ?",
+                    (user_id,),
+                ).fetchall()
+            self.send_json(HTTPStatus.OK, {"beneficiaries": [dict(row) for row in rows]})
+            return
+
+        if path == "/api/savings-goals":
+            with connect() as db:
+                rows = db.execute(
+                    "SELECT id,name,target_cents,saved_cents FROM savings_goals WHERE user_id = ?",
+                    (user_id,),
+                ).fetchall()
+            self.send_json(HTTPStatus.OK, {
+                "goals": [
+                    {
+                        "id": row["id"],
+                        "name": row["name"],
+                        "target": row["target_cents"] / 100,
+                        "saved": row["saved_cents"] / 100,
+                    }
+                    for row in rows
+                ]
+            })
+            return
+
+        if path == "/api/scheduled":
+            with connect() as db:
+                rows = db.execute(
+                    "SELECT id,name,amount_cents,execute_on,status FROM scheduled_payments WHERE user_id = ?",
+                    (user_id,),
+                ).fetchall()
+            self.send_json(HTTPStatus.OK, {
+                "scheduled": [
+                    {
+                        "id": row["id"],
+                        "name": row["name"],
+                        "amount": row["amount_cents"] / 100,
+                        "execute_on": row["execute_on"],
+                        "status": row["status"],
+                    }
+                    for row in rows
+                ]
+            })
+            return
+
+        if path == "/api/pagos":
+            with connect() as db:
+                rows = db.execute(
+                    "SELECT id,service_name,amount_cents,status,created_at FROM payments WHERE user_id = ? ORDER BY created_at DESC LIMIT 100",
+                    (user_id,),
+                ).fetchall()
+            self.send_json(HTTPStatus.OK, {
+                "payments": [
+                    {
+                        "id": row["id"],
+                        "service_name": row["service_name"],
+                        "amount": row["amount_cents"] / 100,
+                        "status": row["status"],
+                        "created_at": row["created_at"],
+                    }
+                    for row in rows
+                ]
+            })
+            return
+
+        if path == "/api/security":
+            self.send_json(HTTPStatus.OK, {
+                "two_factor": True,
+                "session_timeout_minutes": 30,
+                "trusted_devices": 1,
+                "last_login": "Entorno de prueba local"
+            })
+            return
+
         self.send_json(HTTPStatus.NOT_FOUND, {"code": "NOT_FOUND", "message": "Ruta no encontrada."})
 
     def do_POST(self) -> None:
@@ -248,6 +418,100 @@ class DummyBankHandler(BaseHTTPRequestHandler):
             with sessions_lock:
                 sessions.pop(token, None)
             self.send_json(HTTPStatus.OK, {"status": "logged_out"})
+            return
+
+        if path == "/api/beneficiaries":
+            name = str(payload.get("name", "")).strip()[:80]
+            account_number = str(payload.get("account_number", "")).strip()[:30]
+            bank_name = str(payload.get("bank_name", "Bancolab Dummy")).strip()[:80]
+            if not name or not account_number:
+                self.send_json(HTTPStatus.BAD_REQUEST, {"code": "INVALID_REQUEST", "message": "Nombre y cuenta son requeridos."})
+                return
+            beneficiary_id = f"BEN-{uuid.uuid4().hex[:8].upper()}"
+            with connect() as db:
+                db.execute(
+                    "INSERT INTO beneficiaries(id,user_id,name,account_number,bank_name) VALUES (?, ?, ?, ?, ?)",
+                    (beneficiary_id, user_id, name, account_number, bank_name),
+                )
+            self.send_json(HTTPStatus.CREATED, {"id": beneficiary_id, "message": "Beneficiario creado."})
+            return
+
+        if path == "/api/savings-goals":
+            name = str(payload.get("name", "")).strip()[:80]
+            try:
+                target_cents = cents(payload.get("target"))
+            except ValueError as error:
+                self.send_json(HTTPStatus.UNPROCESSABLE_ENTITY, {"code": str(error), "message": "Meta no válida."})
+                return
+            if not name:
+                self.send_json(HTTPStatus.BAD_REQUEST, {"code": "INVALID_REQUEST", "message": "El nombre de la meta es requerido."})
+                return
+            goal_id = f"GOAL-{uuid.uuid4().hex[:8].upper()}"
+            with connect() as db:
+                db.execute(
+                    "INSERT INTO savings_goals(id,user_id,name,target_cents,saved_cents) VALUES (?, ?, ?, ?, 0)",
+                    (goal_id, user_id, name, target_cents),
+                )
+            self.send_json(HTTPStatus.CREATED, {"id": goal_id, "message": "Meta creada."})
+            return
+
+        if path == "/api/scheduled":
+            name = str(payload.get("name", "")).strip()[:80]
+            execute_on = str(payload.get("execute_on", "")).strip()[:10]
+            try:
+                amount_cents = cents(payload.get("amount"))
+            except ValueError as error:
+                self.send_json(HTTPStatus.UNPROCESSABLE_ENTITY, {"code": str(error), "message": "Pago no válido."})
+                return
+            if not name or not execute_on:
+                self.send_json(HTTPStatus.BAD_REQUEST, {"code": "INVALID_REQUEST", "message": "Nombre y fecha son requeridos."})
+                return
+            scheduled_id = f"SCH-{uuid.uuid4().hex[:8].upper()}"
+            with connect() as db:
+                db.execute(
+                    "INSERT INTO scheduled_payments(id,user_id,name,amount_cents,execute_on,status) VALUES (?, ?, ?, ?, ?, 'Programado')",
+                    (scheduled_id, user_id, name, amount_cents, execute_on),
+                )
+            self.send_json(HTTPStatus.CREATED, {"id": scheduled_id, "message": "Pago programado."})
+            return
+
+        if path == "/api/pagos":
+            service_name = str(payload.get("service_name", "")).strip()[:80]
+            try:
+                amount_cents = cents(payload.get("amount"))
+            except ValueError as error:
+                self.send_json(HTTPStatus.UNPROCESSABLE_ENTITY, {"code": str(error), "message": "Pago no válido."})
+                return
+            if not service_name:
+                self.send_json(HTTPStatus.BAD_REQUEST, {"code": "INVALID_REQUEST", "message": "El servicio es requerido."})
+                return
+            payment_id = f"PAY-{uuid.uuid4().hex[:8].upper()}"
+            with connect() as db:
+                source = db.execute(
+                    "SELECT id,balance_cents FROM accounts WHERE user_id = ? AND account_type = 'checking'",
+                    (user_id,),
+                ).fetchone()
+                if source is None or source["balance_cents"] < amount_cents:
+                    self.send_json(HTTPStatus.UNPROCESSABLE_ENTITY, {"code": "INSUFFICIENT_FUNDS", "message": "Fondos insuficientes."})
+                    return
+                db.execute("UPDATE accounts SET balance_cents = balance_cents - ? WHERE id = ?", (amount_cents, source["id"]))
+                db.execute(
+                    "INSERT INTO payments(id,user_id,service_name,amount_cents,status,created_at) VALUES (?, ?, ?, ?, 'Completado', datetime('now'))",
+                    (payment_id, user_id, service_name, amount_cents),
+                )
+            self.send_json(HTTPStatus.CREATED, {"id": payment_id, "message": "Pago completado."})
+            return
+
+        if path.startswith("/api/cards/") and path.endswith("/toggle"):
+            card_id = path.split("/")[3]
+            with connect() as db:
+                card = db.execute("SELECT id,status FROM cards WHERE id = ? AND user_id = ?", (card_id, user_id)).fetchone()
+                if card is None:
+                    self.send_json(HTTPStatus.NOT_FOUND, {"code": "NOT_FOUND", "message": "Tarjeta no encontrada."})
+                    return
+                status = "Bloqueada" if card["status"] == "Activa" else "Activa"
+                db.execute("UPDATE cards SET status = ? WHERE id = ?", (status, card_id))
+            self.send_json(HTTPStatus.OK, {"status": status, "message": f"Tarjeta {status.lower()}."})
             return
 
         if path == "/api/transfers":

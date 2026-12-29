@@ -3,80 +3,160 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#0b1020">
-  <title>Quantum Bank | Demo</title>
+  <meta name="theme-color" content="#f4f7fb">
+  <title>Bancolab | Entorno demo</title>
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
-  <main class="shell">
-    <section class="login-panel" id="loginPanel" aria-labelledby="loginTitle">
-      <div class="brand-mark" aria-hidden="true">QB</div>
-      <p class="eyebrow">ENTORNO DUMMY</p>
-      <h1 id="loginTitle">Bienvenido a Quantum Bank</h1>
-      <p class="muted">Cuenta bancaria ficticia para pruebas QA. Ningún dato o transacción es real.</p>
-      <form id="loginForm" novalidate>
-        <label for="username">Usuario</label>
-        <input id="username" name="username" autocomplete="username" value="qa.user" required>
-        <label for="password">Contraseña</label>
-        <input id="password" name="password" type="password" autocomplete="current-password" value="Demo123!" required>
-        <button class="primary" type="submit">Entrar</button>
-      </form>
-      <div id="loginStatus" class="status" role="alert" aria-live="polite"></div>
+  <main class="app-shell">
+    <section class="login-view" id="loginView" aria-labelledby="loginTitle">
+      <div class="login-card">
+        <div class="bank-logo" aria-label="Bancolab">
+          <span class="logo-icon"><i></i><i></i><i></i></span>
+          <strong>Bancolab</strong>
+        </div>
+        <p class="eyebrow">ENTORNO DE PRUEBAS</p>
+        <h1 id="loginTitle">Accede a tu banca demo</h1>
+        <p class="login-copy">Esta aplicación usa datos y fondos completamente ficticios.</p>
+        <form id="loginForm" novalidate>
+          <label for="username">Usuario</label>
+          <input id="username" name="username" autocomplete="username" value="qa.user" required>
+          <label for="password">Contraseña</label>
+          <input id="password" name="password" type="password" autocomplete="current-password" value="Demo123!" required>
+          <button class="primary-button" type="submit">Entrar</button>
+        </form>
+        <div id="loginStatus" class="status" role="alert" aria-live="polite"></div>
+      </div>
     </section>
 
-    <section class="bank-panel" id="bankPanel" hidden aria-label="Banca dummy">
-      <header class="topbar">
-        <div>
-          <p class="eyebrow">CUENTA PERSONAL</p>
-          <h2 id="welcomeName">Hola</h2>
+    <section class="bank-app" id="bankApp" hidden>
+      <aside class="sidebar" aria-label="Navegación principal">
+        <div class="bank-logo sidebar-logo">
+          <span class="logo-icon"><i></i><i></i><i></i></span>
+          <strong>Bancolab</strong>
         </div>
-        <button id="logoutButton" class="ghost" type="button">Cerrar sesión</button>
-      </header>
 
-      <section class="balance-card" aria-labelledby="balanceTitle">
-        <div>
-          <p id="balanceTitle">Saldo disponible</p>
-          <strong id="balanceValue">$0.00</strong>
+        <nav>
+          <p class="nav-label">GENERAL</p>
+          <button class="nav-item" data-page="inicio"><span class="nav-icon">▦</span>Inicio</button>
+          <button class="nav-item" data-page="cuentas"><span class="nav-icon">▭</span>Cuentas</button>
+          <button class="nav-item" data-page="tarjetas"><span class="nav-icon">▱</span>Tarjetas</button>
+          <button class="nav-item" data-page="movimientos"><span class="nav-icon">≡</span>Movimientos</button>
+
+          <p class="nav-label">OPERACIONES</p>
+          <button class="nav-item" data-page="transferencias"><span class="nav-icon">⇄</span>Transferencias</button>
+          <button class="nav-item" data-page="pagos"><span class="nav-icon">▯</span>Pagos y recargas</button>
+          <button class="nav-item" data-page="beneficiarios"><span class="nav-icon">♙</span>Beneficiarios</button>
+          <button class="nav-item" data-page="programados"><span class="nav-icon">◷</span>Programados</button>
+
+          <p class="nav-label">GESTIÓN</p>
+          <button class="nav-item active" data-page="prestamos"><span class="nav-icon">▥</span>Préstamos</button>
+          <button class="nav-item" data-page="metas"><span class="nav-icon">◎</span>Metas de ahorro</button>
+          <button class="nav-item" data-page="seguridad"><span class="nav-icon">◉</span>Seguridad</button>
+        </nav>
+
+        <div class="sidebar-footer">
+          <button class="footer-link" data-page="ayuda"><span class="help-icon">?</span>Centro de ayuda</button>
+          <button class="footer-link" id="logoutButton"><span class="logout-icon">↪</span>Cerrar sesión</button>
         </div>
-        <span class="currency" id="currencyValue">USD</span>
-      </section>
+      </aside>
 
-      <section class="content-grid">
-        <form class="transfer-card" id="transferForm" novalidate>
-          <div class="section-heading">
-            <div>
-              <p class="eyebrow">NUEVA OPERACIÓN</p>
-              <h3>Transferir dinero</h3>
-            </div>
+      <div class="main-area">
+        <header class="topbar">
+          <div class="breadcrumb">
+            <span>Banca personal</span>
+            <b>›</b>
+            <strong id="breadcrumbTitle">Préstamos</strong>
           </div>
-          <label for="recipient">Cuenta de destino</label>
-          <select id="recipient" name="recipient" required>
-            <option value="">Selecciona una cuenta</option>
-          </select>
-          <label for="amount">Monto</label>
-          <div class="amount-field">
-            <span>$</span>
-            <input id="amount" name="amount" type="number" min="0.01" step="0.01" inputmode="decimal" required>
+          <div class="topbar-actions">
+            <span class="demo-badge"><i></i>Demo local</span>
+            <button class="notification-button" type="button" aria-label="Notificaciones">♧<span class="notification-dot"></span></button>
+            <button class="profile-button" type="button" aria-label="Abrir menú de perfil">
+              <span class="avatar">AR</span>
+              <span class="profile-name">Alma Rivera</span>
+              <span class="chevron">⌄</span>
+            </button>
+            <button class="topbar-logout" id="topLogoutButton" type="button" aria-label="Cerrar sesión">Salir</button>
           </div>
-          <label for="note">Nota</label>
-          <input id="note" name="note" maxlength="80" placeholder="Ej. Pago de prueba">
-          <button class="primary" id="transferButton" type="submit">Confirmar transferencia</button>
-          <div id="transferStatus" class="status" role="status" aria-live="polite"></div>
-        </form>
+        </header>
 
-        <section class="activity-card" aria-labelledby="activityTitle">
-          <div class="section-heading">
-            <div>
-              <p class="eyebrow">HISTORIAL</p>
-              <h3 id="activityTitle">Movimientos</h3>
-            </div>
-            <button id="refreshButton" class="icon-button" type="button" aria-label="Actualizar movimientos">↻</button>
+        <div class="content">
+          <div class="page-heading">
+            <h1 id="pageTitle">Préstamos</h1>
+            <span class="date-chip" aria-label="Fecha actual">
+              <span>▣</span>
+              <time id="currentDate"></time>
+            </span>
           </div>
-          <div id="transactionList" class="transaction-list"></div>
-        </section>
-      </section>
+
+          <section class="page-view active" id="prestamosView">
+            <article class="info-card">
+              <h2>Préstamo personal</h2>
+              <p>Simulación local de este navegador. Puedes comparar cuotas y guardar solicitudes ficticias. No se acreditan fondos.</p>
+              <button class="primary-button compact" id="simulateLoanButton" type="button">Simular préstamo</button>
+            </article>
+
+            <section class="loan-results" id="loanResults" hidden aria-live="polite">
+              <div class="loan-summary">
+                <div>
+                  <span>Cuota mensual estimada</span>
+                  <strong id="monthlyPayment">$0.00</strong>
+                </div>
+                <div>
+                  <span>Plazo</span>
+                  <strong id="loanTerm">0 meses</strong>
+                </div>
+                <div>
+                  <span>Total estimado</span>
+                  <strong id="loanTotal">$0.00</strong>
+                </div>
+              </div>
+            </section>
+          </section>
+
+          <section class="page-view" id="genericView">
+            <article class="info-card">
+              <h2 id="genericTitle">Inicio</h2>
+              <p id="genericText">Módulo disponible dentro del entorno de prueba.</p>
+              <div id="moduleContent" class="module-content"></div>
+              <button class="primary-button compact" type="button" id="genericButton">Volver a préstamos</button>
+            </article>
+          </section>
+        </div>
+
+        <footer class="app-footer">Bancolab · Entorno de pruebas · Dinero ficticio</footer>
+      </div>
     </section>
   </main>
+
+  <dialog id="loanDialog" aria-labelledby="loanDialogTitle">
+    <form id="loanForm" method="dialog">
+      <div class="dialog-heading">
+        <div>
+          <p class="eyebrow">SIMULADOR</p>
+          <h2 id="loanDialogTitle">Simular préstamo</h2>
+        </div>
+        <button class="dialog-close" type="button" id="closeLoanDialog" aria-label="Cerrar">×</button>
+      </div>
+      <label for="loanAmount">Monto solicitado</label>
+      <div class="money-input"><span>$</span><input id="loanAmount" type="number" min="500" max="100000" step="100" value="15000" required></div>
+      <label for="loanMonths">Plazo</label>
+      <select id="loanMonths" required>
+        <option value="12">12 meses</option>
+        <option value="24">24 meses</option>
+        <option value="36" selected>36 meses</option>
+        <option value="48">48 meses</option>
+        <option value="60">60 meses</option>
+      </select>
+      <label for="loanPurpose">Propósito</label>
+      <input id="loanPurpose" value="Reparaciones del hogar" maxlength="80">
+      <div class="dialog-actions">
+        <button class="secondary-button" type="button" id="cancelLoan">Cancelar</button>
+        <button class="primary-button compact" type="submit">Calcular</button>
+      </div>
+    </form>
+  </dialog>
+
   <script type="module" src="/app.js"></script>
 </body>
 </html>

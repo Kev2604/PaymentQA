@@ -46,6 +46,20 @@ The root Jenkinsfile runs the Python API tests, TypeScript build and Playwright 
 - Automated accessibility: 0 violations on the login screen
 - npm audit: 0 vulnerabilities
 
+## Bancolab modules
+
+- Inicio with balance and activity summary
+- Cuentas with current and savings balances
+- Tarjetas with block/unblock actions
+- Movimientos with transfer history
+- Transferencias with idempotent transfers
+- Pagos y recargas with balance updates
+- Beneficiarios with creation
+- Programados with scheduled-payment creation
+- Metas de ahorro with goal creation
+- Seguridad with demo security settings
+- Préstamos with an interactive amortized-payment calculator
+
 ## Cobertura QA
 
 - Login válido e inválido

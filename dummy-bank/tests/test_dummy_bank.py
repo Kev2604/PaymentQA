@@ -126,6 +126,75 @@ class DummyBankApiTests(unittest.TestCase):
         self.assertEqual(status, 409)
         self.assertEqual(body["code"], "IDEMPOTENCY_CONFLICT")
 
+    def test_dashboard_cards_and_security_modules(self):
+        token = self.login()
+        status, dashboard = self.request("GET", "/api/dashboard", token=token)
+        self.assertEqual(status, 200)
+        self.assertIsNotNone(dashboard["account"])
+
+        status, cards = self.request("GET", "/api/cards", token=token)
+        self.assertEqual(status, 200)
+        self.assertGreaterEqual(len(cards["cards"]), 2)
+
+        status, security = self.request("GET", "/api/security", token=token)
+        self.assertEqual(status, 200)
+        self.assertTrue(security["two_factor"])
+
+    def test_card_toggle(self):
+        token = self.login()
+        status, body = self.request("POST", "/api/cards/CARD-1001/toggle", {}, token)
+        self.assertEqual(status, 200)
+        self.assertEqual(body["status"], "Bloqueada")
+
+        status, body = self.request("POST", "/api/cards/CARD-1001/toggle", {}, token)
+        self.assertEqual(status, 200)
+        self.assertEqual(body["status"], "Activa")
+
+    def test_beneficiary_goal_and_scheduled_creation(self):
+        token = self.login()
+
+        status, beneficiary = self.request(
+            "POST",
+            "/api/beneficiaries",
+            {"name": "QA Beneficiary", "account_number": "QA-2001"},
+            token,
+        )
+        self.assertEqual(status, 201)
+        self.assertIn("id", beneficiary)
+
+        status, goal = self.request(
+            "POST",
+            "/api/savings-goals",
+            {"name": "Laptop QA", "target": 1200},
+            token,
+        )
+        self.assertEqual(status, 201)
+        self.assertIn("id", goal)
+
+        status, scheduled = self.request(
+            "POST",
+            "/api/scheduled",
+            {"name": "QA recurring", "amount": 30, "execute_on": "2027-01-15"},
+            token,
+        )
+        self.assertEqual(status, 201)
+        self.assertIn("id", scheduled)
+
+    def test_dummy_payment_and_history(self):
+        token = self.login()
+        status, payment = self.request(
+            "POST",
+            "/api/pagos",
+            {"service_name": "Recarga QA", "amount": 15},
+            token,
+        )
+        self.assertEqual(status, 201)
+        self.assertIn("id", payment)
+
+        status, history = self.request("GET", "/api/pagos", token=token)
+        self.assertEqual(status, 200)
+        self.assertGreaterEqual(len(history["payments"]), 1)
+
 
 if __name__ == "__main__":
     unittest.main()
