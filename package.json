@@ -1,0 +1,9 @@
+{
+  "name": "payment-api-qa",
+  "private": true,
+  "scripts": {
+    "test": "node tests/run.cjs",
+    "ci": "node tests/ci.cjs",
+    "load": "node tests/load.cjs"
+  }
+}

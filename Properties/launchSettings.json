@@ -1,0 +1,15 @@
+{
+  "profiles": {
+    "PaymentQA": {
+      "commandName": "Project",
+      "launchBrowser": true,
+      "launchUrl": "health",
+      "applicationUrl": "http://127.0.0.1:5182",
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "PAYMENT_API_KEY": "local-development-key",
+        "PAYMENT_DB_PATH": "payments.db"
+      }
+    }
+  }
+}

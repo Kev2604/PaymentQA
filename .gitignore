@@ -1,0 +1,10 @@
+.vs/
+bin/
+obj/
+node_modules/
+reports/results.*
+*.user
+payments*.db
+payments*.db-shm
+payments*.db-wal
+TestResults/

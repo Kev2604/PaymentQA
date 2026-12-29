@@ -1,0 +1,369 @@
+{
+  "info": {
+    "name": "Payment API regression",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:5182"
+    },
+    {
+      "key": "apiKey",
+      "value": "local-development-key"
+    }
+  ],
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "pm.request.headers.upsert({ key: 'X-API-Key', value: pm.collectionVariables.get('apiKey') });",
+          "if (pm.request.method === 'POST') {",
+          "  pm.request.headers.upsert({ key: 'Idempotency-Key', value: pm.variables.replaceIn('{{$guid}}') });",
+          "}"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "TC-01 Health",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/health"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('TC-01 HTTP 200', () => pm.response.to.have.status(200));",
+              "var data = pm.response.json();",
+              "pm.test('TC-01 response contract', () => {",
+              "  pm.expect(data).to.include({\"status\": \"ready\"});",
+              "  pm.expect(pm.response.headers.get('X-Content-Type-Options')).to.eql('nosniff');",
+              "  pm.expect(pm.response.headers.get('X-Frame-Options')).to.eql('DENY');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "TC-02 Create DOP payment",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/payments",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"amount\": 150.25, \"currency\": \"DOP\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('TC-02 HTTP 201', () => pm.response.to.have.status(201));",
+              "var data = pm.response.json();",
+              "pm.test('TC-02 response contract', () => {",
+              "  pm.expect(data).to.include({\"amount\": 150.25, \"currency\": \"DOP\"});",
+              "  pm.expect(data.id).to.match(/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i);",
+              "  pm.expect(pm.response.headers.get('Location')).to.eql('/payments/' + data.id);",
+              "});",
+              "pm.collectionVariables.set('paymentId', data.id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "TC-03 Read created payment",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/payments/{{paymentId}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('TC-03 HTTP 200', () => pm.response.to.have.status(200));",
+              "var data = pm.response.json();",
+              "pm.test('TC-03 response contract', () => {",
+              "  pm.expect(data).to.include({\"amount\": 150.25, \"currency\": \"DOP\"});",
+              "  pm.expect(data.id).to.eql(pm.collectionVariables.get('paymentId'));",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "TC-04 Negative amount",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/payments",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"amount\": -1, \"currency\": \"DOP\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('TC-04 HTTP 422', () => pm.response.to.have.status(422));",
+              "var data = pm.response.json();",
+              "pm.test('TC-04 response contract', () => {",
+              "  pm.expect(data).to.include({\"code\": \"INVALID_AMOUNT\"});",
+              "  pm.expect(data).not.to.have.property('id');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "TC-05 Zero amount",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/payments",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"amount\": 0, \"currency\": \"USD\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('TC-05 HTTP 422', () => pm.response.to.have.status(422));",
+              "var data = pm.response.json();",
+              "pm.test('TC-05 response contract', () => {",
+              "  pm.expect(data).to.include({\"code\": \"INVALID_AMOUNT\"});",
+              "  pm.expect(data).not.to.have.property('id');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "TC-06 Unsupported currency",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/payments",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"amount\": 10, \"currency\": \"EUR\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('TC-06 HTTP 422', () => pm.response.to.have.status(422));",
+              "var data = pm.response.json();",
+              "pm.test('TC-06 response contract', () => {",
+              "  pm.expect(data).to.include({\"code\": \"INVALID_CURRENCY\"});",
+              "  pm.expect(data).not.to.have.property('id');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "TC-07 Sub-cent amount",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/payments",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"amount\": 0.001, \"currency\": \"USD\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('TC-07 HTTP 422', () => pm.response.to.have.status(422));",
+              "var data = pm.response.json();",
+              "pm.test('TC-07 precision contract', () => {",
+              "  pm.expect(data).to.include({\"code\": \"INVALID_AMOUNT_PRECISION\"});",
+              "  pm.expect(data).not.to.have.property('id');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "TC-08 Amount above limit",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/payments",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"amount\": 1000001, \"currency\": \"DOP\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('TC-08 HTTP 422', () => pm.response.to.have.status(422));",
+              "var data = pm.response.json();",
+              "pm.test('TC-08 amount limit contract', () => {",
+              "  pm.expect(data).to.include({\"code\": \"INVALID_AMOUNT\"});",
+              "  pm.expect(data).not.to.have.property('id');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "TC-09 Lowercase currency",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/payments",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"amount\": 10, \"currency\": \"usd\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('TC-09 HTTP 422', () => pm.response.to.have.status(422));",
+              "var data = pm.response.json();",
+              "pm.test('TC-09 currency contract', () => {",
+              "  pm.expect(data).to.include({\"code\": \"INVALID_CURRENCY\"});",
+              "  pm.expect(data).not.to.have.property('id');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "TC-10 Unknown payment",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/payments/00000000-0000-0000-0000-000000000000"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('TC-10 HTTP 404', () => pm.response.to.have.status(404));",
+              "var data = pm.response.json();",
+              "pm.test('TC-10 response contract', () => {",
+              "  pm.expect(data).to.include({\"code\": \"NOT_FOUND\"});",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "TC-11 One US cent",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/payments",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"amount\": 0.01, \"currency\": \"USD\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('TC-11 HTTP 201', () => pm.response.to.have.status(201));",
+              "var data = pm.response.json();",
+              "pm.test('TC-11 response contract', () => {",
+              "  pm.expect(data).to.include({\"amount\": 0.01, \"currency\": \"USD\"});",
+              "  pm.expect(data.id).to.match(/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i);",
+              "  pm.expect(pm.response.headers.get('Location')).to.eql('/payments/' + data.id);",
+              "});",
+              "pm.collectionVariables.set('paymentId', data.id);"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
