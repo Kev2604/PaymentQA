@@ -1,0 +1,16 @@
+{
+  "name": "paymentqa-dummy-bank",
+  "private": true,
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "serve": "python server.py",
+    "test": "python -m unittest discover -s tests -p \"test_*.py\"",
+    "test:e2e": "playwright test",
+    "test:e2e:headless": "playwright test --project=desktop-chromium"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.11.1",
+    "@playwright/test": "1.58.2",
+    "typescript": "5.9.3"
+  }
+}

@@ -29,5 +29,22 @@ pipeline {
                 }
             }
         }
+        stage('Dummy bank') {
+            steps {
+                dir('dummy-bank') {
+                    sh 'npm ci'
+                    sh 'npm run build'
+                    sh 'python3 -m unittest discover -s tests -p "test_*.py"'
+                    sh 'npx playwright install --with-deps chromium'
+                    sh 'npm run test:e2e'
+                }
+            }
+            post {
+                always {
+                    junit 'dummy-bank/test-results/results.xml'
+                    archiveArtifacts artifacts: 'dummy-bank/test-results/**/*', allowEmptyArchive: true
+                }
+            }
+        }
     }
 }

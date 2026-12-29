@@ -1,0 +1,131 @@
+import json
+import os
+import subprocess
+import sys
+import time
+import unittest
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+BASE_URL = "http://127.0.0.1:8787"
+
+
+class DummyBankApiTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        (ROOT / "dummy-bank.db").unlink(missing_ok=True)
+        cls.server = subprocess.Popen(
+            [sys.executable, str(ROOT / "server.py")],
+            cwd=ROOT,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+        )
+        for _ in range(50):
+            try:
+                with urllib.request.urlopen(f"{BASE_URL}/api/health", timeout=1) as response:
+                    if response.status == 200:
+                        return
+            except Exception:
+                time.sleep(0.1)
+        raise RuntimeError("Dummy Bank server did not become ready")
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.terminate()
+        cls.server.wait(timeout=5)
+
+    def request(self, method, path, payload=None, token=None):
+        body = None if payload is None else json.dumps(payload).encode("utf-8")
+        headers = {"Accept": "application/json"}
+        if body is not None:
+            headers["Content-Type"] = "application/json"
+        if token:
+            headers["Authorization"] = f"Bearer {token}"
+        request = urllib.request.Request(
+            f"{BASE_URL}{path}",
+            data=body,
+            headers=headers,
+            method=method,
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=3) as response:
+                return response.status, json.loads(response.read().decode("utf-8"))
+        except urllib.error.HTTPError as error:
+            return error.code, json.loads(error.read().decode("utf-8"))
+
+    def login(self):
+        status, body = self.request(
+            "POST",
+            "/api/login",
+            {"username": "qa.user", "password": "Demo123!"},
+        )
+        self.assertEqual(status, 200)
+        return body["token"]
+
+    def test_health(self):
+        status, body = self.request("GET", "/api/health")
+        self.assertEqual(status, 200)
+        self.assertEqual(body["status"], "ready")
+
+    def test_login_and_accounts(self):
+        token = self.login()
+        status, body = self.request("GET", "/api/accounts", token=token)
+        self.assertEqual(status, 200)
+        self.assertGreaterEqual(len(body["accounts"]), 2)
+
+    def test_valid_transfer_and_idempotency(self):
+        token = self.login()
+        payload = {
+            "recipient": "QA-1002",
+            "amount": 25.50,
+            "note": "QA regression",
+            "idempotency_key": "qa-valid-transfer",
+        }
+        first_status, first = self.request("POST", "/api/transfers", payload, token)
+        second_status, second = self.request("POST", "/api/transfers", payload, token)
+        self.assertIn(first_status, (201, 200))
+        self.assertIn(second_status, (200, 201))
+        self.assertEqual(first["id"] if "id" in first else None, second["id"] if "id" in second else None)
+
+    def test_insufficient_funds(self):
+        token = self.login()
+        status, body = self.request(
+            "POST",
+            "/api/transfers",
+            {
+                "recipient": "QA-1002",
+                "amount": 999999,
+                "note": "over limit",
+                "idempotency_key": "qa-over-limit",
+            },
+            token,
+        )
+        self.assertEqual(status, 422)
+        self.assertIn(body["code"], ("AMOUNT_LIMIT", "INSUFFICIENT_FUNDS"))
+
+    def test_requires_authentication(self):
+        status, body = self.request("GET", "/api/accounts")
+        self.assertEqual(status, 401)
+        self.assertEqual(body["code"], "UNAUTHORIZED")
+
+    def test_idempotency_conflict(self):
+        token = self.login()
+        base = {
+            "recipient": "QA-1002",
+            "amount": 10,
+            "note": "first",
+            "idempotency_key": "qa-conflict",
+        }
+        self.request("POST", "/api/transfers", base, token)
+        base["amount"] = 11
+        status, body = self.request("POST", "/api/transfers", base, token)
+        self.assertEqual(status, 409)
+        self.assertEqual(body["code"], "IDEMPOTENCY_CONFLICT")
+
+
+if __name__ == "__main__":
+    unittest.main()

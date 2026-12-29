@@ -36,6 +36,12 @@ Optional `PAYMENT_API_KEYS` accepts semicolon-separated additional API keys for 
 
 Set `PAYMENT_DB_PATH` to a SQLite file. The default is `payments.db` in the content root. The database is synthetic and can be replaced or deleted for local tests.
 
+## Dummy banking UI
+
+A complete visual banking simulator is available in [dummy-bank/](/C:/Users/KFsil/Downloads/PaymentQA/PaymentQA/dummy-bank/).
+
+It uses Python and SQLite for the backend, and HTML/CSS/TypeScript for the responsive interface. Run `npm install`, `npm run build`, and `npm run serve` inside that folder. It includes unittest API coverage and Playwright desktop/mobile E2E tests.
+
 ## Architecture
 
 Postman Desktop, the dependency-free Node.js runner or the .NET test project send requests to an ASP.NET Core Minimal API. EF Core SQLite persists synthetic payments by idempotency key. API-key authentication and correlation IDs are enforced for payment operations. There is no real settlement.

@@ -8,3 +8,9 @@ payments*.db
 payments*.db-shm
 payments*.db-wal
 TestResults/
+dummy-bank/dummy-bank.db
+dummy-bank/node_modules/
+dummy-bank/test-results/
+dummy-bank/__pycache__/
+dummy-bank/**/__pycache__/
+dummy-bank/**/*.pyc
