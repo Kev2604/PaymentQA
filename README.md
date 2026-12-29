@@ -30,6 +30,7 @@ The CI runner uses only built-in Node.js modules, so no package dependencies are
 ## Authentication
 
 Set `PAYMENT_API_KEY` for the process. In Production startup fails when the key is missing. Payment creation and lookup require `X-API-Key`. Creation also requires `Idempotency-Key`.
+Optional `PAYMENT_API_KEYS` accepts semicolon-separated additional API keys for separate local principals.
 
 ## Persistence
 

@@ -24,7 +24,13 @@ async function run(){
       if(response?.ok){
         const testResult = spawnSync(process.execPath,['tests/run.cjs'],{stdio:'inherit'});
         if(testResult.error) throw testResult.error;
-        process.exitCode=testResult.status??1;
+        if((testResult.status??1)!==0){
+          process.exitCode=testResult.status??1;
+          return;
+        }
+        const loadResult=spawnSync(process.execPath,['tests/load.cjs'],{stdio:'inherit'});
+        if(loadResult.error) throw loadResult.error;
+        process.exitCode=loadResult.status??1;
         return;
       }
     }

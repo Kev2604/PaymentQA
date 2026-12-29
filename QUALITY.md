@@ -7,7 +7,7 @@
 3. JUnit and JSON reports must be created for every run.
 4. `npm audit --omit=dev` must report zero vulnerabilities.
 5. Security and accessibility findings must be reviewed before release.
-6. The .NET test project must pass 17 or more tests.
+6. The .NET test project must pass 24 or more tests.
 7. No NuGet or npm package audit findings may exist.
 8. The load probe must complete with zero failed health requests.
 
@@ -18,7 +18,7 @@
 - Release build verification in Jenkins
 - JUnit publication and report archival in Jenkins
 - Concurrent, process-level payment isolation in the local simulator
-- Unit and integration tests under `Tests/`
+- Unit and integration tests under `tests/`
 - SQLite idempotency persistence
 - API-key and idempotency-key contract tests
 - Correlation and security-header checks

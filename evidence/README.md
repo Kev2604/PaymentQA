@@ -10,7 +10,7 @@ Attach sanitized run screenshots and Jenkins build links here. Include the commi
 - Dependency audit: 0 production vulnerabilities
 - JUnit: `reports/results.xml`
 - JSON: `reports/results.json`
-- .NET tests: 17 passed
+- .NET tests: 24 passed
 - Load probe: 100 health requests passed
 - NuGet audit: 0 vulnerable packages
 - npm audit: 0 vulnerabilities

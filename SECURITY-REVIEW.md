@@ -18,3 +18,9 @@ Review date: 2026-12-29
 - Baseline response headers reject MIME sniffing, framing, referrer leakage, and default resource loading.
 - Newman and its vulnerable dependency graph were replaced with a dependency-free Node.js runner.
 - A simple API key remains appropriate only for the simulator. Production identity, tenant authorization, secret rotation, HTTPS termination, and real settlement require a production platform design.
+- Idempotency conflict handling is shared across sequential and race paths.
+- Payment records are scoped to a key-derived owner ID for create and lookup isolation.
+- Payment responses disable caching, the health response avoids environment disclosure, and production adds HSTS/HTTPS controls.
+- Fixed-window rate limiting is enabled for payment and lookup endpoints.
+- Integration coverage includes conflicts, key boundaries, unauthenticated lookup, ownership isolation, and cache headers.
+- Jenkins runs warnings-as-errors, NuGet/npm audits, contract tests, and the load probe.

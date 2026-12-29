@@ -5,21 +5,21 @@ namespace PaymentQA.Data;
 
 public sealed class SqlitePaymentRepository(PaymentDbContext dbContext) : IPaymentRepository
 {
-    public async Task<PaymentResponse?> FindByIdempotencyKeyAsync(string idempotencyKey, CancellationToken cancellationToken)
+    public async Task<PaymentResponse?> FindByIdempotencyKeyAsync(string ownerId, string idempotencyKey, CancellationToken cancellationToken)
     {
         var payment = await dbContext.Payments.AsNoTracking()
-            .SingleOrDefaultAsync(item => item.IdempotencyKey == idempotencyKey, cancellationToken);
+            .SingleOrDefaultAsync(item => item.OwnerId == ownerId && item.IdempotencyKey == idempotencyKey, cancellationToken);
         return payment is null ? null : ToResponse(payment);
     }
 
-    public async Task<PaymentResponse?> FindByIdAsync(Guid id, CancellationToken cancellationToken)
+    public async Task<PaymentResponse?> FindByIdAsync(string ownerId, Guid id, CancellationToken cancellationToken)
     {
         var payment = await dbContext.Payments.AsNoTracking()
-            .SingleOrDefaultAsync(item => item.Id == id, cancellationToken);
+            .SingleOrDefaultAsync(item => item.OwnerId == ownerId && item.Id == id, cancellationToken);
         return payment is null ? null : ToResponse(payment);
     }
 
-    public async Task<PaymentResponse> CreateAsync(PaymentRequest request, string idempotencyKey, CancellationToken cancellationToken)
+    public async Task<PaymentResponse> CreateAsync(PaymentRequest request, string ownerId, string idempotencyKey, CancellationToken cancellationToken)
     {
         var entity = new PaymentEntity
         {
@@ -27,6 +27,7 @@ public sealed class SqlitePaymentRepository(PaymentDbContext dbContext) : IPayme
             Amount = request.Amount,
             Currency = request.Currency!,
             IdempotencyKey = idempotencyKey,
+            OwnerId = ownerId,
             CreatedAtUtc = DateTimeOffset.UtcNow
         };
 

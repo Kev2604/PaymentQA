@@ -7,7 +7,7 @@ ASP.NET Core Minimal API with layered components:
 - `Domain/`: validation rules and API response contracts
 - `Data/`: EF Core SQLite entities and repository abstraction
 - `Program.cs`: composition, security headers, authentication, correlation, and endpoints
-- `Tests/`: unit and integration tests
+- `tests/`: unit and integration tests
 - `tests/run.cjs`: dependency-free external contract suite
 - `tests/load.cjs`: lightweight concurrent health check
 

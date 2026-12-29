@@ -17,5 +17,9 @@ public sealed class PaymentEntity
     [MaxLength(128)]
     public string IdempotencyKey { get; set; } = "";
 
+    [Required]
+    [MaxLength(64)]
+    public string OwnerId { get; set; } = "";
+
     public DateTimeOffset CreatedAtUtc { get; set; }
 }

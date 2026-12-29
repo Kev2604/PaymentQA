@@ -60,6 +60,22 @@ public sealed class PaymentApiTests : IClassFixture<PaymentWebApplicationFactory
         Assert.Equal(firstPayment!.Id, secondPayment!.Id);
     }
 
+    [Fact]
+    public async Task ReusedIdempotencyKeyWithDifferentPayloadReturnsConflict()
+    {
+        var key = Guid.NewGuid().ToString();
+        client.DefaultRequestHeaders.Add("Idempotency-Key", key);
+
+        var first = await client.PostAsJsonAsync("/payments", new { amount = 10m, currency = "USD" });
+        Assert.Equal(HttpStatusCode.Created, first.StatusCode);
+
+        var conflicting = await client.PostAsJsonAsync("/payments", new { amount = 20m, currency = "USD" });
+        var error = await conflicting.Content.ReadFromJsonAsync<ErrorResult>();
+
+        Assert.Equal(HttpStatusCode.Conflict, conflicting.StatusCode);
+        Assert.Equal("IDEMPOTENCY_CONFLICT", error!.Code);
+    }
+
     [Theory]
     [InlineData(-1, "DOP", "INVALID_AMOUNT")]
     [InlineData(0.001, "USD", "INVALID_AMOUNT_PRECISION")]
@@ -88,6 +104,80 @@ public sealed class PaymentApiTests : IClassFixture<PaymentWebApplicationFactory
     }
 
     [Fact]
+    public async Task UnauthenticatedLookupReturnsUnauthorized()
+    {
+        var unauthenticated = factory.CreateClient();
+        var response = await unauthenticated.GetAsync("/payments/00000000-0000-0000-0000-000000000000");
+        var error = await response.Content.ReadFromJsonAsync<ErrorResult>();
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Equal("UNAUTHORIZED", error!.Code);
+    }
+
+    [Theory]
+    [InlineData(" ", "INVALID_IDEMPOTENCY_KEY")]
+    public async Task RejectsInvalidIdempotencyKeyLength(string key, string code)
+    {
+        client.DefaultRequestHeaders.Add("Idempotency-Key", key);
+        var response = await client.PostAsJsonAsync("/payments", new { amount = 10m, currency = "USD" });
+        var error = await response.Content.ReadFromJsonAsync<ErrorResult>();
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(code, error!.Code);
+    }
+
+    [Fact]
+    public async Task Rejects129CharacterIdempotencyKey()
+    {
+        client.DefaultRequestHeaders.Add("Idempotency-Key", new string('A', 129));
+        var response = await client.PostAsJsonAsync("/payments", new { amount = 10m, currency = "USD" });
+        var error = await response.Content.ReadFromJsonAsync<ErrorResult>();
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("INVALID_IDEMPOTENCY_KEY", error!.Code);
+    }
+
+    [Fact]
+    public async Task Accepts128CharacterIdempotencyKey()
+    {
+        client.DefaultRequestHeaders.Add("Idempotency-Key", new string('A', 128));
+        var response = await client.PostAsJsonAsync("/payments", new { amount = 10m, currency = "USD" });
+
+        Assert.True(response.StatusCode is HttpStatusCode.Created or HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task DifferentOwnersCannotReuseOrLookupEachOthersPayment()
+    {
+        var key = Guid.NewGuid().ToString();
+        client.DefaultRequestHeaders.Add("Idempotency-Key", key);
+        var first = await client.PostAsJsonAsync("/payments", new { amount = 10m, currency = "USD" });
+        var firstPayment = await first.Content.ReadFromJsonAsync<PaymentResult>();
+
+        var other = factory.CreateClient();
+        other.DefaultRequestHeaders.Add("X-API-Key", "other-api-key");
+        other.DefaultRequestHeaders.Add("Idempotency-Key", key);
+
+        var repeated = await other.PostAsJsonAsync("/payments", new { amount = 10m, currency = "USD" });
+        var repeatedPayment = await repeated.Content.ReadFromJsonAsync<PaymentResult>();
+        Assert.Equal(HttpStatusCode.Created, repeated.StatusCode);
+        Assert.NotEqual(firstPayment!.Id, repeatedPayment!.Id);
+
+        var lookup = await other.GetAsync($"/payments/{firstPayment.Id}");
+        Assert.Equal(HttpStatusCode.NotFound, lookup.StatusCode);
+    }
+
+    [Fact]
+    public async Task PaymentResponsesDisableCaching()
+    {
+        client.DefaultRequestHeaders.Add("Idempotency-Key", Guid.NewGuid().ToString());
+        var create = await client.PostAsJsonAsync("/payments", new { amount = 10m, currency = "USD" });
+
+        Assert.Equal("no-store", create.Headers.GetValues("Cache-Control").Single());
+        Assert.Equal("no-cache", create.Headers.GetValues("Pragma").Single());
+    }
+
+    [Fact]
     public async Task UnknownPaymentReturnsNotFoundContract()
     {
         var response = await client.GetAsync("/payments/00000000-0000-0000-0000-000000000000");
@@ -109,6 +199,7 @@ public sealed class PaymentWebApplicationFactory : WebApplicationFactory<Program
     {
         builder.UseEnvironment("Development");
         builder.UseSetting("PAYMENT_API_KEY", "test-api-key");
+        builder.UseSetting("PAYMENT_API_KEYS", "test-api-key;other-api-key");
         builder.UseSetting("PAYMENT_DB_PATH", databasePath);
 
         builder.ConfigureServices(services =>

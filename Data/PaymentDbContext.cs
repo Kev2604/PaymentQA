@@ -9,7 +9,7 @@ public sealed class PaymentDbContext(DbContextOptions<PaymentDbContext> options)
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<PaymentEntity>()
-            .HasIndex(payment => payment.IdempotencyKey)
+            .HasIndex(payment => new { payment.OwnerId, payment.IdempotencyKey })
             .IsUnique();
     }
 }

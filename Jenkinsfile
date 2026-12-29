@@ -4,18 +4,19 @@ pipeline {
     stages {
         stage('Build') {
             steps {
-                sh 'dotnet build PaymentQA.csproj -c Release'
+                    sh 'dotnet build PaymentQA.csproj -c Release -warnaserror'
                 sh 'npm ci'
             }
         }
         stage('Quality') {
             steps {
                 sh 'dotnet test PaymentQA.slnx -c Release --collect:"XPlat Code Coverage"'
+                sh 'dotnet list PaymentQA.slnx package --vulnerable --include-transitive'
                 sh 'npm audit --omit=dev'
             }
             post {
                 always {
-                    archiveArtifacts artifacts: 'TestResults/**/*,reports/results.*', allowEmptyArchive: true
+                    archiveArtifacts artifacts: 'tests/TestResults/**/*,reports/results.*', allowEmptyArchive: true
                 }
             }
         }
