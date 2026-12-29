@@ -61,3 +61,40 @@ test("login screen passes automated accessibility checks", async ({ page }) => {
   const results = await new AxeBuilder({ page }).analyze();
   expect(results.violations).toEqual([]);
 });
+
+test("loan rejects unsupported amount", async ({ page }) => {
+  await login(page);
+  await page.getByRole("button", { name: "Simular préstamo" }).click();
+  await page.getByLabel("Monto solicitado").fill("499");
+  await page.getByRole("button", { name: "Calcular" }).click();
+  await expect(page.getByRole("heading", { name: "Simular préstamo" })).toBeVisible();
+  await expect(page.locator("#loanResults")).toBeHidden();
+});
+
+test("unauthenticated module navigation cannot expose protected data", async ({ page }) => {
+  await page.goto("/api/accounts");
+  await expect(page.locator("body")).toContainText("UNAUTHORIZED");
+});
+
+test("Cuentas module passes automated accessibility checks", async ({ page }) => {
+  await login(page);
+  await page.getByRole("button", { name: "Cuentas" }).click();
+  await expect(page.locator("#pageTitle")).toHaveText("Cuentas");
+  const results = await new AxeBuilder({ page }).analyze();
+  expect(results.violations).toEqual([]);
+});
+
+test("Tarjetas module can block and activate a card", async ({ page }) => {
+  await login(page);
+  await page.locator('[data-page="tarjetas"]').click();
+  const visaCard = page.locator(".module-item").filter({ hasText: "Visa Infinite Dummy" });
+  await expect(visaCard).toBeVisible();
+  const initialButton = visaCard.getByRole("button");
+  if ((await initialButton.textContent())?.trim() === "Activar") {
+    await initialButton.click();
+  }
+  await visaCard.getByRole("button", { name: "Bloquear" }).click();
+  await expect(page.getByText(/Tarjeta bloqueada/i)).toBeVisible();
+  await visaCard.getByRole("button", { name: "Activar" }).click();
+  await expect(page.getByText(/Tarjeta activa/i)).toBeVisible();
+});

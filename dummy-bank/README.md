@@ -46,6 +46,24 @@ The root Jenkinsfile runs the Python API tests, TypeScript build and Playwright 
 - Automated accessibility: 0 violations on the login screen
 - npm audit: 0 vulnerabilities
 
+- Python functional, negative and security: 15 tests passed
+- Playwright desktop/mobile: 20 tests passed
+
+## Functional negative, accessibility and security set
+
+The Jenkins `Dummy bank` stage executes:
+
+- Functional positive and negative API cases
+- Invalid credentials and SQL-injection-shaped input
+- Missing and expired authentication
+- Invalid amounts, precision, recipients and text
+- Idempotency conflict and logout revocation
+- Security headers and protected-resource checks
+- Malformed JSON and oversized payloads
+- Desktop/mobile Playwright flows
+- Axe accessibility checks on login and protected modules
+- Card block/activate operations
+
 ## Bancolab modules
 
 - Inicio with balance and activity summary

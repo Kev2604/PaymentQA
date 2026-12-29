@@ -34,8 +34,28 @@ pipeline {
                 dir('dummy-bank') {
                     sh 'npm ci'
                     sh 'npm run build'
-                    sh 'python3 -m unittest discover -s tests -p "test_*.py"'
+                    sh 'npm run test:negative'
+                }
+            }
+        }
+        stage('Dummy bank security') {
+            steps {
+                dir('dummy-bank') {
+                    sh 'npm run test:security'
+                }
+            }
+        }
+        stage('Dummy bank accessibility') {
+            steps {
+                dir('dummy-bank') {
                     sh 'npx playwright install --with-deps chromium'
+                    sh 'npm run test:accessibility'
+                }
+            }
+        }
+        stage('Dummy bank negative E2E') {
+            steps {
+                dir('dummy-bank') {
                     sh 'npm run test:e2e'
                 }
             }

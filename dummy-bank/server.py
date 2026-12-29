@@ -11,12 +11,14 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
+import time
 
 ROOT = Path(__file__).resolve().parent
 WEB = ROOT / "web"
 DB_PATH = ROOT / "dummy-bank.db"
-sessions: dict[str, str] = {}
+sessions: dict[str, tuple[str, float]] = {}
 sessions_lock = threading.Lock()
+SESSION_SECONDS = 30 * 60
 
 
 def connect() -> sqlite3.Connection:
@@ -25,6 +27,25 @@ def connect() -> sqlite3.Connection:
     connection.execute("PRAGMA foreign_keys = ON")
     connection.execute("PRAGMA busy_timeout = 5000")
     return connection
+
+
+def password_hash(password: str, salt: str | None = None) -> str:
+    resolved_salt = salt or secrets.token_hex(16)
+    derived = hashlib.pbkdf2_hmac(
+        "sha256",
+        password.encode("utf-8"),
+        resolved_salt.encode("utf-8"),
+        120_000,
+    ).hex()
+    return f"{resolved_salt}${derived}"
+
+
+def password_matches(password: str, encoded: str) -> bool:
+    try:
+        salt, expected = encoded.split("$", 1)
+    except ValueError:
+        return False
+    return secrets.compare_digest(password_hash(password, salt).split("$", 1)[1], expected)
 
 
 def seed_database() -> None:
@@ -107,14 +128,14 @@ def seed_database() -> None:
         user = db.execute("SELECT id FROM users WHERE username = ?", ("qa.user",)).fetchone()
         if user is None:
             user_id = "user-qa"
-            password_hash = hashlib.sha256(b"Demo123!").hexdigest()
+            demo_password_hash = password_hash("Demo123!")
             db.execute(
                 "INSERT INTO users(id, username, password_hash, name) VALUES (?, ?, ?, ?)",
-                (user_id, "qa.user", password_hash, "Alex QA"),
+                (user_id, "qa.user", demo_password_hash, "Alex QA"),
             )
             db.execute(
                 "INSERT INTO users(id, username, password_hash, name) VALUES (?, ?, ?, ?)",
-                ("user-qa2", "qa.second", hashlib.sha256(b"Demo123!").hexdigest(), "Sam QA"),
+                ("user-qa2", "qa.second", demo_password_hash, "Sam QA"),
             )
             db.execute(
                 "INSERT INTO accounts(id, user_id, name, account_type, balance_cents, currency) VALUES (?, ?, ?, ?, ?, ?)",
@@ -148,6 +169,16 @@ def seed_database() -> None:
                 "INSERT INTO scheduled_payments(id,user_id,name,amount_cents,execute_on,status) VALUES (?, ?, ?, ?, ?, ?)",
                 ("SCH-1001", user_id, "Recarga de servicio ficticio", 4500, "2026-12-31", "Programado"),
             )
+        else:
+            legacy_users = db.execute(
+                "SELECT id, password_hash FROM users WHERE username IN ('qa.user', 'qa.second')"
+            ).fetchall()
+            for legacy_user in legacy_users:
+                if "$" not in legacy_user["password_hash"]:
+                    db.execute(
+                        "UPDATE users SET password_hash = ? WHERE id = ?",
+                        (password_hash("Demo123!"), legacy_user["id"]),
+                    )
 
 
 def cents(value: object) -> int:
@@ -165,6 +196,13 @@ def cents(value: object) -> int:
     return int(quantized * 100)
 
 
+def safe_text(value: object, limit: int = 80) -> str:
+    text = str(value).strip()[:limit]
+    if any(ord(char) < 32 and char not in "\t" for char in text):
+        raise ValueError("INVALID_TEXT")
+    return text
+
+
 class DummyBankHandler(BaseHTTPRequestHandler):
     server_version = "PaymentQADummyBank/1.0"
 
@@ -177,6 +215,9 @@ class DummyBankHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
@@ -197,7 +238,14 @@ class DummyBankHandler(BaseHTTPRequestHandler):
             return None
         token = authorization[7:].strip()
         with sessions_lock:
-            return sessions.get(token)
+            session = sessions.get(token)
+            if session is None:
+                return None
+            user_id, expires_at = session
+            if expires_at <= time.time():
+                sessions.pop(token, None)
+                return None
+            return user_id
 
     def do_GET(self) -> None:
         path = urlparse(self.path).path
@@ -392,18 +440,17 @@ class DummyBankHandler(BaseHTTPRequestHandler):
         if path == "/api/login":
             username = str(payload.get("username", "")).strip()
             password = str(payload.get("password", ""))
-            password_hash = hashlib.sha256(password.encode()).hexdigest()
             with connect() as db:
                 user = db.execute(
-                    "SELECT id, name FROM users WHERE username = ? AND password_hash = ?",
-                    (username, password_hash),
+                    "SELECT id, name, password_hash FROM users WHERE username = ?",
+                    (username,),
                 ).fetchone()
-            if user is None:
+            if user is None or not password_matches(password, user["password_hash"]):
                 self.send_json(HTTPStatus.UNAUTHORIZED, {"code": "INVALID_CREDENTIALS", "message": "Usuario o contraseña inválidos."})
                 return
             token = secrets.token_urlsafe(32)
             with sessions_lock:
-                sessions[token] = user["id"]
+                sessions[token] = (user["id"], time.time() + SESSION_SECONDS)
             self.send_json(HTTPStatus.OK, {"token": token, "name": user["name"]})
             return
 
@@ -421,9 +468,13 @@ class DummyBankHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/beneficiaries":
-            name = str(payload.get("name", "")).strip()[:80]
-            account_number = str(payload.get("account_number", "")).strip()[:30]
-            bank_name = str(payload.get("bank_name", "Bancolab Dummy")).strip()[:80]
+            try:
+                name = safe_text(payload.get("name", ""), 80)
+                account_number = safe_text(payload.get("account_number", ""), 30)
+                bank_name = safe_text(payload.get("bank_name", "Bancolab Dummy"), 80)
+            except ValueError:
+                self.send_json(HTTPStatus.BAD_REQUEST, {"code": "INVALID_TEXT", "message": "Texto no válido."})
+                return
             if not name or not account_number:
                 self.send_json(HTTPStatus.BAD_REQUEST, {"code": "INVALID_REQUEST", "message": "Nombre y cuenta son requeridos."})
                 return
@@ -437,7 +488,11 @@ class DummyBankHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/savings-goals":
-            name = str(payload.get("name", "")).strip()[:80]
+            try:
+                name = safe_text(payload.get("name", ""), 80)
+            except ValueError:
+                self.send_json(HTTPStatus.BAD_REQUEST, {"code": "INVALID_TEXT", "message": "Texto no válido."})
+                return
             try:
                 target_cents = cents(payload.get("target"))
             except ValueError as error:
@@ -456,7 +511,11 @@ class DummyBankHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/scheduled":
-            name = str(payload.get("name", "")).strip()[:80]
+            try:
+                name = safe_text(payload.get("name", ""), 80)
+            except ValueError:
+                self.send_json(HTTPStatus.BAD_REQUEST, {"code": "INVALID_TEXT", "message": "Texto no válido."})
+                return
             execute_on = str(payload.get("execute_on", "")).strip()[:10]
             try:
                 amount_cents = cents(payload.get("amount"))
@@ -476,7 +535,11 @@ class DummyBankHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/pagos":
-            service_name = str(payload.get("service_name", "")).strip()[:80]
+            try:
+                service_name = safe_text(payload.get("service_name", ""), 80)
+            except ValueError:
+                self.send_json(HTTPStatus.BAD_REQUEST, {"code": "INVALID_TEXT", "message": "Texto no válido."})
+                return
             try:
                 amount_cents = cents(payload.get("amount"))
             except ValueError as error:
@@ -517,7 +580,11 @@ class DummyBankHandler(BaseHTTPRequestHandler):
         if path == "/api/transfers":
             recipient_id = str(payload.get("recipient", "")).strip()
             idempotency_key = str(payload.get("idempotency_key", "")).strip()
-            note = str(payload.get("note", "")).strip()[:80]
+            try:
+                note = safe_text(payload.get("note", ""))
+            except ValueError:
+                self.send_json(HTTPStatus.BAD_REQUEST, {"code": "INVALID_TEXT", "message": "La nota contiene caracteres no válidos."})
+                return
             if not recipient_id or len(idempotency_key) > 128:
                 self.send_json(HTTPStatus.BAD_REQUEST, {"code": "INVALID_REQUEST", "message": "Datos de transferencia incompletos."})
                 return
@@ -594,6 +661,9 @@ class DummyBankHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", content_type)
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)

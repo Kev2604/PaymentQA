@@ -66,6 +66,22 @@ class DummyBankApiTests(unittest.TestCase):
         self.assertEqual(status, 200)
         return body["token"]
 
+    def raw_request(self, method, path, raw, token=None):
+        headers = {"Accept": "application/json", "Content-Type": "application/json"}
+        if token:
+            headers["Authorization"] = f"Bearer {token}"
+        request = urllib.request.Request(
+            f"{BASE_URL}{path}",
+            data=raw.encode("utf-8"),
+            headers=headers,
+            method=method,
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=3) as response:
+                return response.status, json.loads(response.read().decode("utf-8"))
+        except urllib.error.HTTPError as error:
+            return error.code, json.loads(error.read().decode("utf-8"))
+
     def test_health(self):
         status, body = self.request("GET", "/api/health")
         self.assertEqual(status, 200)
@@ -194,6 +210,54 @@ class DummyBankApiTests(unittest.TestCase):
         status, history = self.request("GET", "/api/pagos", token=token)
         self.assertEqual(status, 200)
         self.assertGreaterEqual(len(history["payments"]), 1)
+
+    def test_negative_login_and_sql_injection_attempt(self):
+        for username in ("qa.user", "' OR 1=1 --"):
+            status, body = self.request(
+                "POST",
+                "/api/login",
+                {"username": username, "password": "wrong"},
+            )
+            self.assertEqual(status, 401)
+            self.assertEqual(body["code"], "INVALID_CREDENTIALS")
+
+    def test_negative_transfer_payloads(self):
+        token = self.login()
+        cases = [
+            {"recipient": "QA-1002", "amount": 0, "idempotency_key": "negative-zero"},
+            {"recipient": "QA-1002", "amount": 0.001, "idempotency_key": "negative-precision"},
+            {"recipient": "UNKNOWN", "amount": 10, "idempotency_key": "negative-recipient"},
+            {"recipient": "QA-1002", "amount": 10, "note": "\u0001", "idempotency_key": "negative-text"},
+        ]
+        for payload in cases:
+            status, body = self.request("POST", "/api/transfers", payload, token)
+            self.assertIn(status, (400, 422, 404))
+            self.assertIn("code", body)
+
+    def test_logout_revokes_token(self):
+        token = self.login()
+        status, body = self.request("POST", "/api/logout", {}, token)
+        self.assertEqual(status, 200)
+        status, body = self.request("GET", "/api/accounts", token=token)
+        self.assertEqual(status, 401)
+        self.assertEqual(body["code"], "UNAUTHORIZED")
+
+    def test_security_headers(self):
+        with urllib.request.urlopen(f"{BASE_URL}/", timeout=3) as response:
+            headers = response.headers
+            self.assertEqual(headers["X-Content-Type-Options"], "nosniff")
+            self.assertEqual(headers["X-Frame-Options"], "DENY")
+            self.assertEqual(headers["Referrer-Policy"], "no-referrer")
+            self.assertIn("frame-ancestors 'none'", headers["Content-Security-Policy"])
+
+    def test_malformed_json_and_oversized_payload(self):
+        status, body = self.raw_request("POST", "/api/login", "{bad json")
+        self.assertEqual(status, 400)
+        self.assertIn("code", body)
+
+        token = self.login()
+        status, body = self.raw_request("POST", "/api/transfers", " " * 5000, token)
+        self.assertIn(status, (400, 413))
 
 
 if __name__ == "__main__":

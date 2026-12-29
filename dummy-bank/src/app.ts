@@ -115,7 +115,7 @@ async function renderModule(page: string): Promise<void> {
     if (page === "cuentas") {
       const data = await api<{ accounts: Array<{ id: string; name: string; type: string; balance: number; currency: string }> }>("/api/accounts");
       content.innerHTML = `<div class="module-grid">${data.accounts.map(account =>
-        `<div class="module-item"><strong>${account.name}</strong>${account.id}<br>${formatMoney(account.balance)} ${account.currency}</div>`
+        `<div class="module-item"><strong>${escapeHtml(account.name)}</strong>${escapeHtml(account.id)}<br>${formatMoney(account.balance)} ${escapeHtml(account.currency)}</div>`
       ).join("")}</div>`;
       return;
     }
@@ -123,15 +123,20 @@ async function renderModule(page: string): Promise<void> {
     if (page === "tarjetas") {
       const data = await api<{ cards: Array<{ id: string; name: string; masked_number: string; card_type: string; status: string }> }>("/api/cards");
       content.innerHTML = `<div class="module-grid">${data.cards.map(card =>
-        `<div class="module-item"><strong>${card.name}</strong>${card.masked_number}<br>${card.card_type} · ${card.status}
+        `<div class="module-item"><strong>${escapeHtml(card.name)}</strong>${escapeHtml(card.masked_number)}<br>${escapeHtml(card.card_type)} · <span class="card-status">${escapeHtml(card.status)}</span>
           <button class="secondary-button card-toggle" type="button" data-card="${card.id}">${card.status === "Activa" ? "Bloquear" : "Activar"}</button></div>`
       ).join("")}</div><div id="moduleStatus" class="status" role="status"></div>`;
       content.querySelectorAll<HTMLButtonElement>(".card-toggle").forEach(button => {
         button.addEventListener("click", async () => {
           try {
             const result = await api<{ message: string; status: string }>(`/api/cards/${button.dataset.card}/toggle`, { method: "POST", body: "{}" });
+            const item = button.closest(".module-item");
+            if (item) {
+              item.querySelector(".card-status")!.textContent = result.status;
+              button.textContent = result.status === "Activa" ? "Bloquear" : "Activar";
+            }
+            button.disabled = false;
             setStatus("moduleStatus", result.message, "success");
-            await renderModule("tarjetas");
           } catch (error) {
             setStatus("moduleStatus", (error as Error).message, "error");
           }
@@ -143,7 +148,7 @@ async function renderModule(page: string): Promise<void> {
     if (page === "pagos") {
       const data = await api<{ payments: Array<{ id: string; service_name: string; amount: number; status: string }> }>("/api/pagos");
       content.innerHTML = `<div class="module-grid">${data.payments.map(payment =>
-        `<div class="module-item"><strong>${payment.service_name}</strong>${formatMoney(payment.amount)} · ${payment.status}</div>`
+        `<div class="module-item"><strong>${escapeHtml(payment.service_name)}</strong>${formatMoney(payment.amount)} · ${escapeHtml(payment.status)}</div>`
       ).join("") || '<div class="module-item"><strong>Sin pagos</strong>No hay recargas registradas.</div>'}</div>
       <form id="paymentForm" class="module-form">
         <div><label for="paymentService">Servicio</label><input id="paymentService" value="Recarga eléctrica dummy" required></div>
@@ -186,7 +191,7 @@ async function renderModule(page: string): Promise<void> {
       const data = await api<{ transactions: Array<{ id: string; amount: number; note: string; counterparty: string; status: string }> }>("/api/transactions");
       content.innerHTML = data.transactions.length
         ? `<div class="module-grid">${data.transactions.map(transaction =>
-            `<div class="module-item"><strong>${transaction.counterparty}</strong>${formatMoney(transaction.amount)} · ${transaction.status}<br>${transaction.note || "Sin nota"}</div>`
+            `<div class="module-item"><strong>${escapeHtml(transaction.counterparty)}</strong>${formatMoney(transaction.amount)} · ${escapeHtml(transaction.status)}<br>${escapeHtml(transaction.note || "Sin nota")}</div>`
           ).join("")}</div>`
         : `<div class="module-item"><strong>Sin movimientos</strong>Realiza una transferencia ficticia para generar actividad.</div>`;
       return;
@@ -227,7 +232,7 @@ async function renderModule(page: string): Promise<void> {
     if (page === "beneficiarios") {
       const data = await api<{ beneficiaries: Array<{ id: string; name: string; account_number: string; bank_name: string }> }>("/api/beneficiaries");
       content.innerHTML = `<div class="module-grid">${data.beneficiaries.map(item =>
-        `<div class="module-item"><strong>${item.name}</strong>${item.account_number}<br>${item.bank_name}</div>`
+        `<div class="module-item"><strong>${escapeHtml(item.name)}</strong>${escapeHtml(item.account_number)}<br>${escapeHtml(item.bank_name)}</div>`
       ).join("")}</div>
       <form id="beneficiaryForm" class="module-form">
         <div><label for="beneficiaryName">Nombre</label><input id="beneficiaryName" required></div>
@@ -257,7 +262,7 @@ async function renderModule(page: string): Promise<void> {
     if (page === "metas") {
       const data = await api<{ goals: Array<{ id: string; name: string; target: number; saved: number }> }>("/api/savings-goals");
       content.innerHTML = `<div class="module-grid">${data.goals.map(goal =>
-        `<div class="module-item"><strong>${goal.name}</strong>${formatMoney(goal.saved)} de ${formatMoney(goal.target)}</div>`
+        `<div class="module-item"><strong>${escapeHtml(goal.name)}</strong>${formatMoney(goal.saved)} de ${formatMoney(goal.target)}</div>`
       ).join("")}</div>
       <form id="goalForm" class="module-form">
         <div><label for="goalName">Meta</label><input id="goalName" required></div>
@@ -287,7 +292,7 @@ async function renderModule(page: string): Promise<void> {
     if (page === "programados") {
       const data = await api<{ scheduled: Array<{ id: string; name: string; amount: number; execute_on: string; status: string }> }>("/api/scheduled");
       content.innerHTML = `<div class="module-grid">${data.scheduled.map(item =>
-        `<div class="module-item"><strong>${item.name}</strong>${formatMoney(item.amount)} · ${item.execute_on}<br>${item.status}</div>`
+        `<div class="module-item"><strong>${escapeHtml(item.name)}</strong>${formatMoney(item.amount)} · ${escapeHtml(item.execute_on)}<br>${escapeHtml(item.status)}</div>`
       ).join("")}</div>
       <form id="scheduledForm" class="module-form">
         <div><label for="scheduledName">Descripción</label><input id="scheduledName" required></div>
@@ -327,6 +332,16 @@ function formatMoney(amount: number): string {
     style: "currency",
     currency: "USD"
   }).format(amount);
+}
+
+function escapeHtml(value: string): string {
+  return value.replace(/[&<>"']/g, character => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    "\"": "&quot;",
+    "'": "&#039;"
+  })[character] ?? character);
 }
 
 function openLoanDialog(): void {

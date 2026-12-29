@@ -6,7 +6,10 @@
     "serve": "python server.py",
     "test": "python -m unittest discover -s tests -p \"test_*.py\"",
     "test:e2e": "playwright test",
-    "test:e2e:headless": "playwright test --project=desktop-chromium"
+    "test:e2e:headless": "playwright test --project=desktop-chromium",
+    "test:negative": "python -m unittest discover -s tests -p \"test_*.py\"",
+    "test:accessibility": "playwright test --grep \"accessibility\"",
+    "test:security": "python -m unittest discover -s tests -p \"test_*.py\""
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.11.1",
